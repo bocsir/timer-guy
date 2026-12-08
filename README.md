@@ -7,6 +7,19 @@ Name tbd
 - Works offline
 - Will eventually be climbing specific
 
+## Scale tab
+
+The **Scale** tab listens for a WH-C06 hanging scale's Bluetooth LE
+advertisements (company ID `0x0100`, weight in bytes 10–11 of the manufacturer
+data) and plots the readings live. It never connects to the scale. Set the
+scale to kg and turn HOLD/lock off before pressing Start.
+
+- **Android app:** works directly; grant the Nearby devices permission.
+- **Web:** Chrome on Android with
+  `chrome://flags/#enable-experimental-web-platform-features` enabled and the
+  app served over HTTPS. Chrome on desktop/Linux cannot receive the
+  advertisements.
+
 ## Builds
 
 GitHub Actions builds both targets on every push to `main`:

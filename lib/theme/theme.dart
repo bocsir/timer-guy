@@ -25,6 +25,7 @@ extension TextExtension on FTypography {
   TextStyle get lgSemibold => _withMonoFont(lg, fontWeight: FontWeight.bold);
   TextStyle get xlSemibold => _withMonoFont(xl, fontWeight: FontWeight.bold);
   TextStyle get xl3Semibold => _withMonoFont(xl3, fontWeight: FontWeight.bold);
+  TextStyle get xl5Semibold => _withMonoFont(xl5, fontWeight: FontWeight.bold);
   TextStyle get smGrey => _withMonoFont(sm, color: Color(0xFFa8a29e)); // stone-400
   TextStyle get smError => _withMonoFont(
     sm,

@@ -45,5 +45,9 @@
 	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Timer Guy listens for the WH-C06 hanging scale's Bluetooth readings for the Scale tab.</string>
+	<key>NSBluetoothPeripheralUsageDescription</key>
+	<string>Timer Guy uses Bluetooth to read the WH-C06 hanging scale.</string>
 </dict>
 </plist>

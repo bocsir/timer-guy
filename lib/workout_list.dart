@@ -6,6 +6,7 @@ import 'package:timer_guy/dance.dart';
 import 'package:timer_guy/hive/hive_boxes.dart';
 import 'package:timer_guy/header.dart';
 import 'package:timer_guy/models/workout.dart';
+import 'package:timer_guy/scale/scale_page.dart';
 import 'package:timer_guy/theme/theme.dart';
 import 'package:timer_guy/widgets/settings_menu_button.dart';
 import 'package:timer_guy/widgets/workout_analytics.dart';
@@ -23,6 +24,16 @@ class WorkoutList extends StatefulWidget {
 class _WorkoutListState extends State<WorkoutList> {
   bool _exporting = false;
   final Set<dynamic> _selectedKeys = {};
+  int _tab = 0;
+
+  void _setTab(int index) {
+    if (index == _tab) return;
+    setState(() {
+      _tab = index;
+      _exporting = false;
+      _selectedKeys.clear();
+    });
+  }
 
   void _toggleExportMode() {
     setState(() {
@@ -71,69 +82,98 @@ class _WorkoutListState extends State<WorkoutList> {
         return FScaffold(
           header: Header(
             hideBackBtn: true,
-            titleText: _exporting ? 'Export workouts' : 'Timer Guy',
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (_exporting)
-                  Tooltip(
-                    message: 'Cancel export',
-                    child: FButton.icon(
-                      style: FButtonStyle.ghost(),
-                      onPress: _toggleExportMode,
-                      child: Icon(
-                        FIcons.x,
-                        color: context.theme.colors.mutedForeground,
-                        size: 24,
-                      ),
-                    ),
-                  )
-                else ...[
-                  SettingsMenuButton(
-                    onImport: () => importWorkoutsFromYaml(context, box),
-                    onExport: _toggleExportMode,
+            hideSettingsBtn: _tab == 1,
+            titleText: _tab == 1
+                ? 'Scale'
+                : _exporting
+                ? 'Export workouts'
+                : 'Timer Guy',
+            trailing: _tab == 1
+                ? null
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (_exporting)
+                        Tooltip(
+                          message: 'Cancel export',
+                          child: FButton.icon(
+                            style: FButtonStyle.ghost(),
+                            onPress: _toggleExportMode,
+                            child: Icon(
+                              FIcons.x,
+                              color: context.theme.colors.mutedForeground,
+                              size: 24,
+                            ),
+                          ),
+                        )
+                      else ...[
+                        SettingsMenuButton(
+                          onImport: () => importWorkoutsFromYaml(context, box),
+                          onExport: _toggleExportMode,
+                        ),
+                        FButton.icon(
+                          style: FButtonStyle.ghost(),
+                          onPress: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (context) =>
+                                  WorkoutAuth(workoutBox: box),
+                            ),
+                          ),
+                          child: Icon(
+                            FIcons.plus,
+                            color: context.theme.colors.accent,
+                            size: 28,
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
-                  FButton.icon(
-                    style: FButtonStyle.ghost(),
-                    onPress: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (context) => WorkoutAuth(workoutBox: box),
-                      ),
-                    ),
-                    child: Icon(
-                      FIcons.plus,
-                      color: context.theme.colors.accent,
-                      size: 28,
-                    ),
-                  ),
-                ],
-              ],
-            ),
           ),
           // The dancing guys keep us company at the bottom of the list.
           // heightFactor: 1 keeps the footer sized to the dancers instead of
           // expanding to fill the scaffold (which would squash the list).
-          footer: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (_exporting) ...[
-                  SizedBox(
-                    width: double.infinity,
-                    child: FButton(
-                      onPress: workouts.isEmpty
-                          ? null
-                          : () => _exportWorkouts(box),
-                      prefix: const Icon(FIcons.download),
-                      child: Text(_exportButtonLabel),
-                    ),
+          footer: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_tab == 0)
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (_exporting) ...[
+                        SizedBox(
+                          width: double.infinity,
+                          child: FButton(
+                            onPress: workouts.isEmpty
+                                ? null
+                                : () => _exportWorkouts(box),
+                            prefix: const Icon(FIcons.download),
+                            child: Text(_exportButtonLabel),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                      ],
+                      const Center(heightFactor: 1, child: Dance()),
+                    ],
                   ),
-                  const SizedBox(height: 16),
+                ),
+              FBottomNavigationBar(
+                index: _tab,
+                onChange: _setTab,
+                children: const [
+                  FBottomNavigationBarItem(
+                    icon: Icon(FIcons.dumbbell),
+                    label: Text('Workouts'),
+                  ),
+                  FBottomNavigationBarItem(
+                    icon: Icon(FIcons.scale),
+                    label: Text('Scale'),
+                  ),
                 ],
-                const Center(heightFactor: 1, child: Dance()),
-              ],
-            ),
+              ),
+            ],
           ),
           // The default footer decoration draws a divider line above it.
           scaffoldStyle: (style) =>
@@ -141,33 +181,43 @@ class _WorkoutListState extends State<WorkoutList> {
 
           childPad: false,
           child: SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (workouts.isEmpty)
-                    //TODO: eventually add icon to show type of workout. idk what types will be available yet
-                    Row(
-                      spacing: 8,
-                      children: [
-                        Text(
-                          'No workouts found... add one',
-                          style: context.theme.typography.base,
+            child: IndexedStack(
+              index: _tab,
+              sizing: StackFit.expand,
+              children: [
+                SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 8,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (workouts.isEmpty)
+                        //TODO: eventually add icon to show type of workout. idk what types will be available yet
+                        Row(
+                          spacing: 8,
+                          children: [
+                            Text(
+                              'No workouts found... add one',
+                              style: context.theme.typography.base,
+                            ),
+                            Icon(FIcons.arrowUpRight),
+                          ],
+                        )
+                      else
+                        FItemGroup(
+                          divider: FItemDivider.full,
+                          children: [
+                            for (var i = 0; i < workouts.length; i++)
+                              _buildWorkoutItem(context, keys[i], workouts[i]),
+                          ],
                         ),
-                        Icon(FIcons.arrowUpRight),
-                      ],
-                    )
-                  else
-                    FItemGroup(
-                      divider: FItemDivider.full,
-                      children: [
-                        for (var i = 0; i < workouts.length; i++)
-                          _buildWorkoutItem(context, keys[i], workouts[i]),
-                      ],
-                    ),
-                ],
-              ),
+                    ],
+                  ),
+                ),
+                const ScalePage(),
+              ],
             ),
           ),
         );
