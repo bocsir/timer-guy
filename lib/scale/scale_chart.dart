@@ -36,8 +36,8 @@ class ScaleChart extends StatelessWidget {
           averageKg: averageKg,
           placeholder: placeholder,
           lineColor: colors.accent,
-          gridColor: colors.border.withValues(alpha: 0.55),
-          labelColor: colors.mutedForeground,
+          gridColor: colors.border,
+          labelColor: colors.foreground,
           fillColor: colors.accent.withValues(alpha: 0.18),
         ),
       ),
@@ -166,7 +166,7 @@ class _ScaleChartPainter extends CustomPainter {
       _drawDashedLine(canvas, plot, y);
       _label(
         canvas,
-        'avg ${average.toStringAsFixed(2)}',
+        'avg ${(average * lbPerKg).toStringAsFixed(1)} lb',
         Offset(plot.right - 4, y - 8),
         color: lineColor.withValues(alpha: 0.85),
         fontSize: 11,
@@ -206,7 +206,7 @@ class _ScaleChartPainter extends CustomPainter {
       final value = hi - (hi - lo) * t;
       _label(
         canvas,
-        value.toStringAsFixed(1),
+        (value * lbPerKg).toStringAsFixed(1),
         Offset(plot.left - 8, y),
         color: labelColor,
         fontSize: 11,

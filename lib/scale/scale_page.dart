@@ -1,9 +1,13 @@
 // The Scale tab: listen to the WH-C06 hanging scale's broadcasts, draw the
 // readings live, and average them.
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:forui/forui.dart';
+import 'package:hive_ce/hive.dart';
+import 'package:timer_guy/hive/hive_boxes.dart';
 import 'package:timer_guy/scale/scale_chart.dart';
 import 'package:timer_guy/scale/scale_reading.dart';
 import 'package:timer_guy/scale/scale_scanner.dart';
@@ -18,19 +22,49 @@ class ScalePage extends StatefulWidget {
 
 class _ScalePageState extends State<ScalePage> {
   final ScaleScanner _scanner = ScaleScanner();
+  final Box<double>? _records = Hive.isBoxOpen(scaleBox)
+      ? Hive.box<double>(scaleBox)
+      : null;
+
+  double? _maxKg;
+  DateTime _maxSavedAt = DateTime.fromMillisecondsSinceEpoch(0);
 
   @override
   void initState() {
     super.initState();
+    _maxKg = _records?.get(scaleMaxKgKey);
     _scanner.addListener(_onScannerChanged);
   }
 
   void _onScannerChanged() {
+    _trackMax();
     if (mounted) setState(() {});
+  }
+
+  /// Keeps the heaviest reading ever seen, across runs and app restarts.
+  void _trackMax() {
+    final runMax = _scanner.stats?.maxKg;
+    if (runMax == null) return;
+    if (_maxKg != null && runMax <= _maxKg!) return;
+
+    _maxKg = runMax;
+    // A rising scale sets a new max many times a second. Save every couple of
+    // seconds instead of on every packet; stop() and dispose() save the rest.
+    if (DateTime.now().difference(_maxSavedAt) >= const Duration(seconds: 2)) {
+      _saveMax();
+    }
+  }
+
+  void _saveMax() {
+    final max = _maxKg;
+    if (max == null) return;
+    _maxSavedAt = DateTime.now();
+    unawaited(_records?.put(scaleMaxKgKey, max));
   }
 
   @override
   void dispose() {
+    _saveMax();
     _scanner.removeListener(_onScannerChanged);
     _scanner.dispose();
     super.dispose();
@@ -39,6 +73,7 @@ class _ScalePageState extends State<ScalePage> {
   Future<void> _toggle() async {
     if (_scanner.isRunning) {
       await _scanner.stop();
+      _saveMax();
     } else {
       await _scanner.start();
     }
@@ -64,7 +99,7 @@ class _ScalePageState extends State<ScalePage> {
             child: Text(_scanner.isRunning ? 'Stop' : 'Start'),
           ),
           _ChartCard(scanner: _scanner, stats: stats),
-          _StatsGrid(scanner: _scanner, stats: stats),
+          _StatsGrid(scanner: _scanner, stats: stats, maxKg: _maxKg),
           if (kIsWeb) const _WebNote(),
           const _HelpText(),
         ],
@@ -95,28 +130,22 @@ class _ReadingCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 2,
         children: [
-          Text(
-            'on the scale',
-            style: typography.sm.copyWith(color: colors.mutedForeground),
-          ),
+          Text('on the scale', style: typography.sm),
           Row(
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,
             spacing: 8,
             children: [
               Text(
-                kg == null ? '--.--' : kg!.toStringAsFixed(2),
+                lb == null ? '--.-' : lb!.toStringAsFixed(1),
                 style: typography.xl5Semibold,
               ),
-              Text(
-                'kg',
-                style: typography.lg.copyWith(color: colors.mutedForeground),
-              ),
+              Text('lb', style: typography.lg),
             ],
           ),
           Text(
-            lb == null ? '-- lb' : '${lb!.toStringAsFixed(1)} lb',
-            style: typography.lg.copyWith(color: colors.mutedForeground),
+            kg == null ? '-- kg' : '${kg!.toStringAsFixed(2)} kg',
+            style: typography.sm,
           ),
         ],
       ),
@@ -136,7 +165,7 @@ class _StatusLine extends StatelessWidget {
     final color = switch (status) {
       ScaleStatus.live => colors.accent,
       ScaleStatus.error || ScaleStatus.wrongUnit => colors.error,
-      _ => colors.mutedForeground,
+      _ => colors.foreground,
     };
 
     return Row(
@@ -226,9 +255,7 @@ class _ChartCard extends StatelessWidget {
                   scanner.elapsed == Duration.zero
                       ? 'last 30 s'
                       : '${(scanner.elapsed.inMilliseconds / 1000).toStringAsFixed(1)} s',
-                  style: context.theme.typography.sm.copyWith(
-                    color: colors.mutedForeground,
-                  ),
+                  style: context.theme.typography.sm,
                 ),
               ],
             ),
@@ -247,9 +274,7 @@ class _ChartCard extends StatelessWidget {
                 'Trimmed median ${measurement.medianLb.toStringAsFixed(1)} lb '
                 '(${measurement.loLb.toStringAsFixed(1)}–${measurement.hiLb.toStringAsFixed(1)} lb, '
                 '${measurement.count} readings)',
-                style: context.theme.typography.sm.copyWith(
-                  color: colors.mutedForeground,
-                ),
+                style: context.theme.typography.sm,
               ),
             ),
         ],
@@ -259,10 +284,15 @@ class _ChartCard extends StatelessWidget {
 }
 
 class _StatsGrid extends StatelessWidget {
-  const _StatsGrid({required this.scanner, required this.stats});
+  const _StatsGrid({
+    required this.scanner,
+    required this.stats,
+    required this.maxKg,
+  });
 
   final ScaleScanner scanner;
   final ScaleStats? stats;
+  final double? maxKg;
 
   @override
   Widget build(BuildContext context) {
@@ -280,30 +310,38 @@ class _StatsGrid extends StatelessWidget {
               label: 'average',
               value: stats == null
                   ? '--'
-                  : '${stats.meanKg.toStringAsFixed(2)} kg',
+                  : '${stats.meanLb.toStringAsFixed(1)} lb',
               detail: stats == null
                   ? ''
-                  : '${stats.meanLb.toStringAsFixed(1)} lb',
+                  : '${stats.meanKg.toStringAsFixed(2)} kg',
             ),
             _StatTile(
               width: width,
               label: 'median',
               value: stats == null
                   ? '--'
-                  : '${stats.medianKg.toStringAsFixed(2)} kg',
+                  : '${stats.medianLb.toStringAsFixed(1)} lb',
               detail: stats == null
                   ? ''
-                  : '${stats.medianLb.toStringAsFixed(1)} lb',
+                  : '${stats.medianKg.toStringAsFixed(2)} kg',
             ),
             _StatTile(
               width: width,
               label: 'range',
               value: stats == null
                   ? '--'
-                  : '${stats.minKg.toStringAsFixed(2)}–${stats.maxKg.toStringAsFixed(2)} kg',
+                  : '${stats.minLb.toStringAsFixed(1)}–${stats.maxLb.toStringAsFixed(1)} lb',
               detail: stats == null
                   ? ''
-                  : '${stats.minLb.toStringAsFixed(1)}–${stats.maxLb.toStringAsFixed(1)} lb',
+                  : '${stats.minKg.toStringAsFixed(2)}–${stats.maxKg.toStringAsFixed(2)} kg',
+            ),
+            _StatTile(
+              width: width,
+              label: 'max ever',
+              value: maxKg == null
+                  ? '--'
+                  : '${(maxKg! * lbPerKg).toStringAsFixed(1)} lb',
+              detail: maxKg == null ? '' : '${maxKg!.toStringAsFixed(2)} kg',
             ),
             _StatTile(
               width: width,
@@ -342,22 +380,16 @@ class _StatTile extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: colors.secondary.withValues(alpha: 0.35),
-        border: Border.all(color: colors.border.withValues(alpha: 0.7)),
+        border: Border.all(color: colors.border),
         borderRadius: BorderRadius.circular(10),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 2,
         children: [
-          Text(
-            label,
-            style: typography.xs.copyWith(color: colors.mutedForeground),
-          ),
+          Text(label, style: typography.xs),
           Text(value, style: typography.baseSemibold),
-          Text(
-            detail,
-            style: typography.xs.copyWith(color: colors.mutedForeground),
-          ),
+          Text(detail, style: typography.xs),
         ],
       ),
     );
@@ -369,14 +401,11 @@ class _WebNote extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.theme.colors;
     return Text(
       'On the web, Chrome needs chrome://flags/#enable-experimental-web-platform-features, '
       'and reading advertisements only works on Android (or macOS). The Android app '
       'needs no flags.',
-      style: context.theme.typography.sm.copyWith(
-        color: colors.mutedForeground,
-      ),
+      style: context.theme.typography.sm,
     );
   }
 }
@@ -386,10 +415,7 @@ class _HelpText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.theme.colors;
-    final style = context.theme.typography.sm.copyWith(
-      color: colors.mutedForeground,
-    );
+    final style = context.theme.typography.sm;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

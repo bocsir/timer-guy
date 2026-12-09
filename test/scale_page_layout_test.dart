@@ -18,6 +18,7 @@ void main() {
     Hive.init(directory.path);
     registerAdapters();
     await Hive.openBox<Workout>(workoutBox);
+    await Hive.openBox<double>(scaleBox);
   });
 
   tearDownAll(() async {

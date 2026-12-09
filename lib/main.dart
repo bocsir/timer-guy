@@ -20,6 +20,7 @@ Future<void> main() async {
   registerAdapters();
   final box = await Hive.openBox<Workout>(workoutBox);
   await Hive.openBox<WorkoutSession>(workoutSessionBox);
+  await Hive.openBox<double>(scaleBox);
   AnalyticsService.instance.initialize();
 
   // Load the persisted theme preference and save future changes.
