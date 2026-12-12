@@ -14,7 +14,7 @@ permissions:
 
 concurrency:
   group: android-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -66,8 +66,13 @@ jobs:
         id: version
         run: |
           VERSION="$(sed -n 's/^version: *\([^+]*\).*/\1/p' pubspec.yaml)"
+          if [ -z "$VERSION" ]; then
+            echo "Could not determine version from pubspec.yaml" >&2
+            exit 1
+          fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "build_number=${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          echo "tag=v${VERSION}-build.${GITHUB_RUN_NUMBER}.${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
       - name: Build APK
         run: |
@@ -90,8 +95,8 @@ jobs:
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'android-latest' }}
-          name: ${{ github.ref_type == 'tag' && format('Timer Guy {0}', github.ref_name) || 'Latest Android build' }}
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || steps.version.outputs.tag }}
+          name: ${{ github.ref_type == 'tag' && format('Timer Guy {0}', github.ref_name) || format('Timer Guy {0}', steps.version.outputs.tag) }}
           body: |
             Automated Android build from `${{ github.sha }}`.
 
